@@ -1,0 +1,51 @@
+`timescale 1ns / 1ps
+
+module tb_dirty_cache;
+
+    reg clk, rst, wr_en;
+    reg [2:0] addr;
+    reg [1:0] wr_data;
+
+    wire dirty_out;
+    wire [1:0] cache_data_out;
+    wire [1:0] prev_cache_data_out;
+    wire [1:0] cache_addr_out;
+    wire [2:0] mem_addr_out;
+    wire [3:0] mem_data_out;
+    wire [7:0] cycle_count;
+
+    dirty_cache DUT (
+        .clk(clk),
+        .rst(rst),
+        .wr_en(wr_en),
+        .addr(addr),
+        .wr_data(wr_data),
+        .dirty_out(dirty_out),
+        .cache_data_out(cache_data_out),
+        .prev_cache_data_out(prev_cache_data_out),
+        .cache_addr_out(cache_addr_out),
+        .mem_addr_out(mem_addr_out),
+        .mem_data_out(mem_data_out),
+        .cycle_count(cycle_count)
+    );
+
+    always #5 clk = ~clk;
+
+    initial begin
+        $dumpfile("dirty_cache.vcd");
+        $dumpvars(0, tb_dirty_cache);
+
+        clk = 0; rst = 1; wr_en = 0;
+        addr = 0; wr_data = 0;
+
+        #10 rst = 0;
+
+        // write to cache line 2
+        #10 addr = 3'd2; wr_data = 2'b11; wr_en = 1;
+        #10 wr_en = 0;
+
+        #80 $finish;
+    end
+
+endmodule
+

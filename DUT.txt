@@ -1,0 +1,87 @@
+`timescale 1ns / 1ps
+
+module dirty_cache (
+    input  wire        clk,
+    input  wire        rst,
+    input  wire        wr_en,
+    input  wire [2:0]  addr,        // small address for clarity
+    input  wire [1:0]  wr_data,     // 2-bit cache data
+
+    output reg         dirty_out,
+    output reg [1:0]   cache_data_out,
+    output reg [1:0]   prev_cache_data_out,
+    output reg [1:0]   cache_addr_out,
+    output reg [2:0]   mem_addr_out,
+    output reg [3:0]   mem_data_out,
+    output reg [7:0]   cycle_count
+);
+
+    // -------- CACHE (4 entries) --------
+    reg [1:0] cache_data [0:3];    // Changed to 4 entries (2-bit address size)
+    reg       dirty      [0:3];     // Changed to 4 entries
+
+    // -------- MAIN MEMORY (8 entries) --------
+    reg [3:0] main_mem   [0:7];     // Changed to 8 entries (3-bit address size)
+
+    // -------- WRITE-BACK CONTROL --------
+    reg       wb_active;
+    reg [2:0] wb_counter;
+    reg [1:0] wb_index;
+
+    // -------- CACHE INIT --------
+    genvar g;
+    generate
+        for (g = 0; g < 4; g = g + 1) begin : CACHE_INIT
+            always @(posedge clk or posedge rst) begin
+                if (rst) begin
+                    cache_data[g] <= g[1:0];
+                    dirty[g]      <= 1'b0;
+                end
+            end
+        end
+    endgenerate
+
+    // -------- MAIN LOGIC --------
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            wb_active   <= 1'b0;
+            wb_counter <= 3'd0;
+            cycle_count <= 0;
+        end
+        else begin
+            cycle_count <= cycle_count + 1'b1;
+
+            // CPU WRITE
+            if (wr_en & ~wb_active) begin
+                prev_cache_data_out <= cache_data[addr[1:0]];
+                cache_data[addr[1:0]] <= wr_data;
+                dirty[addr[1:0]] <= 1'b1;
+                wb_index <= addr[1:0];
+            end
+
+            // START WRITE-BACK
+            if (dirty[wb_index] & ~wb_active) begin
+                wb_active  <= 1'b1;
+                wb_counter <= 3'd0;
+            end
+
+            // WRITE-BACK PROCESS
+            if (wb_active) begin
+                wb_counter <= wb_counter + 1'b1;
+                if (wb_counter == 3'd4) begin
+                    main_mem[{1'b0, wb_index}] <= {2'b00, cache_data[wb_index]};
+                    dirty[wb_index] <= 1'b0;
+                    wb_active <= 1'b0;
+                end
+            end
+
+            // OUTPUTS
+            cache_data_out <= cache_data[addr[1:0]];
+            cache_addr_out <= addr[1:0];
+            mem_addr_out   <= {1'b0, addr[1:0]};
+            mem_data_out   <= main_mem[{1'b0, addr[1:0]}];
+            dirty_out      <= dirty[addr[1:0]];
+        end
+    end
+
+endmodule
